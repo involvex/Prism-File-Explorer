@@ -538,7 +538,11 @@ private fun SearchResultsSection(
                         if (searchResult.file.isFile()) {
                             tab.openFile(context, searchResult.file)
                         } else {
-                            tab.openFolder(searchResult.file, rememberListState = false)
+                            tab.openFolder(
+                                searchResult.file,
+                                rememberListState = false,
+                                isJump = true
+                            )
                         }
                     },
                     onLocateClick = {

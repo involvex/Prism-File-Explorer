@@ -7,6 +7,7 @@ import com.raival.compose.file.explorer.common.emptyString
 import com.raival.compose.file.explorer.common.toFormattedDate
 import com.raival.compose.file.explorer.screen.main.tab.files.holder.ContentHolder
 import com.raival.compose.file.explorer.screen.main.tab.files.holder.LocalFileHolder
+import com.raival.compose.file.explorer.screen.main.tab.files.holder.ShizukuFileHolder
 import com.raival.compose.file.explorer.screen.main.tab.files.holder.ZipFileHolder
 import com.raival.compose.file.explorer.screen.main.tab.sftp.SftpManager
 import com.raival.compose.file.explorer.screen.main.tab.smb.SmbManager
@@ -145,6 +146,7 @@ class RenameTask(val sourceContent: List<ContentHolder>) : Task() {
             is LocalFileHolder -> handleLocalFileRenaming()
             is SftpFileHolder -> handleSftpFileRenaming()
             is SmbFileHolder -> handleSmbFileRenaming()
+            is ShizukuFileHolder -> handleShizukuFileRenaming()
             else -> {
                 markAsFailed(globalClass.getString(R.string.unsupported_source_type))
                 return
@@ -470,6 +472,46 @@ class RenameTask(val sourceContent: List<ContentHolder>) : Task() {
                     val destName = itemToRename.newPath.substringAfterLast("/")
                     val renamed = sftpFile.renameRemote(destName)
                     if (renamed != null) {
+                        itemToRename.status = TaskContentStatus.SUCCESS
+                    } else {
+                        throw Exception(globalClass.getString(R.string.failed_to_rename_file))
+                    }
+                } catch (e: Exception) {
+                    logger.logError(e)
+                    markAsFailed(
+                        globalClass.resources.getString(
+                            R.string.task_summary_failed,
+                            e.message ?: emptyString
+                        )
+                    )
+                    return
+                }
+            }
+        }
+    }
+
+    private suspend fun handleShizukuFileRenaming() {
+        pendingContent.forEachIndexed { index, itemToRename ->
+            if (aborted) {
+                markAsAborted()
+                return
+            }
+
+            if (itemToRename.status == TaskContentStatus.PENDING) {
+                val progressPercent = 0.1f + (0.8f * (index.toFloat() / pendingContent.size))
+
+                progressMonitor.apply {
+                    contentName = itemToRename.source.displayName
+                    remainingContent = pendingContent.size - (index + 1)
+                    progress = progressPercent
+                }
+
+                try {
+                    val shizukuFile = itemToRename.source as ShizukuFileHolder
+                    val destName = itemToRename.newPath
+                        .trimEnd('/')
+                        .substringAfterLast('/')
+                    if (shizukuFile.renameShizukuFile(destName)) {
                         itemToRename.status = TaskContentStatus.SUCCESS
                     } else {
                         throw Exception(globalClass.getString(R.string.failed_to_rename_file))

@@ -10,7 +10,9 @@ import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.model.ZipParameters
 import net.lingala.zip4j.model.enums.AesKeyStrength
 import net.lingala.zip4j.model.enums.EncryptionMethod
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import java.io.File
+import java.io.FileInputStream
 
 class CompressTask(
     val sourceContent: List<ContentHolder>
@@ -117,45 +119,9 @@ class CompressTask(
                 return
             }
 
-            val destPath = parameters?.destPath.orEmpty()
-            val password = parameters?.password.orEmpty()
-            val zipOut = if (password.isNotEmpty()) ZipFile(destPath, password.toCharArray()) else ZipFile(destPath)
-            zipOut.use {
-                pendingContent.forEachIndexed { index, itemToCompress ->
-                    if (aborted) {
-                        markAsAborted()
-                        return
-                    }
-
-                    if (itemToCompress.status == TaskContentStatus.PENDING) {
-                        val progressPercent =
-                            0.1f + (0.9f * (index.toFloat() / pendingContent.size))
-
-                        progressMonitor.apply {
-                            contentName = itemToCompress.content.displayName
-                            remainingContent = pendingContent.size - (index + 1)
-                            progress = progressPercent
-                        }
-
-                        try {
-                            if (itemToCompress.content.isFolder) {
-                                addFolderToZip(zipOut, itemToCompress.content)
-                            } else {
-                                addFileToZip(zipOut, itemToCompress.content)
-                            }
-                            itemToCompress.status = TaskContentStatus.SUCCESS
-                        } catch (e: Exception) {
-                            logger.logError(e)
-                            markAsFailed(
-                                globalClass.resources.getString(
-                                    R.string.task_summary_failed,
-                                    e.message ?: emptyString
-                                )
-                            )
-                            return
-                        }
-                    }
-                }
+            when (parameters?.format ?: CompressFormat.ZIP) {
+                CompressFormat.ZIP -> compressToZip()
+                CompressFormat.SEVEN_Z -> compressToSevenZ()
             }
         } catch (e: Exception) {
             logger.logError(e)
@@ -178,6 +144,99 @@ class CompressTask(
         }
     }
 
+    private fun compressToZip() {
+        val destPath = parameters?.destPath.orEmpty()
+        val password = parameters?.password.orEmpty()
+        val zipOut =
+            if (password.isNotEmpty()) ZipFile(destPath, password.toCharArray()) else ZipFile(destPath)
+        zipOut.use {
+            pendingContent.forEachIndexed { index, itemToCompress ->
+                if (aborted) {
+                    markAsAborted()
+                    return
+                }
+
+                if (itemToCompress.status == TaskContentStatus.PENDING) {
+                    val progressPercent =
+                        0.1f + (0.9f * (index.toFloat() / pendingContent.size))
+
+                    progressMonitor.apply {
+                        contentName = itemToCompress.content.displayName
+                        remainingContent = pendingContent.size - (index + 1)
+                        progress = progressPercent
+                    }
+
+                    try {
+                        if (itemToCompress.content.isFolder) {
+                            addFolderToZip(zipOut, itemToCompress.content)
+                        } else {
+                            addFileToZip(zipOut, itemToCompress.content)
+                        }
+                        itemToCompress.status = TaskContentStatus.SUCCESS
+                    } catch (e: Exception) {
+                        logger.logError(e)
+                        markAsFailed(
+                            globalClass.resources.getString(
+                                R.string.task_summary_failed,
+                                e.message ?: emptyString
+                            )
+                        )
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private fun compressToSevenZ() {
+        val destPath = parameters?.destPath.orEmpty()
+        val password = parameters?.password.orEmpty()
+        val outFile = File(destPath)
+        val sevenZOut = if (password.isNotEmpty()) {
+            SevenZOutputFile(outFile, password.toCharArray())
+        } else {
+            SevenZOutputFile(outFile)
+        }
+        sevenZOut.use { archive ->
+            pendingContent.forEachIndexed { index, itemToCompress ->
+                if (aborted) {
+                    markAsAborted()
+                    return
+                }
+
+                if (itemToCompress.status == TaskContentStatus.PENDING) {
+                    val progressPercent =
+                        0.1f + (0.9f * (index.toFloat() / pendingContent.size))
+
+                    progressMonitor.apply {
+                        contentName = itemToCompress.content.displayName
+                        remainingContent = pendingContent.size - (index + 1)
+                        progress = progressPercent
+                    }
+
+                    try {
+                        val sourceFile = File(itemToCompress.content.uniquePath)
+                        if (itemToCompress.content.isFolder) {
+                            addFolderToSevenZ(archive, sourceFile, sourceFile.name)
+                        } else {
+                            addFileToSevenZ(archive, sourceFile, sourceFile.name)
+                        }
+                        itemToCompress.status = TaskContentStatus.SUCCESS
+                    } catch (e: Exception) {
+                        logger.logError(e)
+                        markAsFailed(
+                            globalClass.resources.getString(
+                                R.string.task_summary_failed,
+                                e.message ?: emptyString
+                            )
+                        )
+                        return
+                    }
+                }
+            }
+        }
+    }
+
     private fun addFileToZip(zipOut: ZipFile, fileToCompress: ContentHolder) {
         if (zipOut.isEncrypted) {
             zipOut.addFile(File(fileToCompress.uniquePath), encryptedParams())
@@ -191,6 +250,33 @@ class CompressTask(
             zipOut.addFolder(File(folderToCompress.uniquePath), encryptedParams())
         } else {
             zipOut.addFolder(File(folderToCompress.uniquePath))
+        }
+    }
+
+    private fun addFileToSevenZ(archive: SevenZOutputFile, file: File, entryName: String) {
+        val entry = archive.createArchiveEntry(file, entryName)
+        archive.putArchiveEntry(entry)
+        if (file.isFile) {
+            FileInputStream(file).use { input ->
+                val buf = ByteArray(8192)
+                var n: Int
+                while (input.read(buf).also { n = it } > 0) {
+                    archive.write(buf, 0, n)
+                }
+            }
+        }
+        archive.closeArchiveEntry()
+    }
+
+    private fun addFolderToSevenZ(archive: SevenZOutputFile, folder: File, entryName: String) {
+        addFileToSevenZ(archive, folder, "$entryName/")
+        folder.listFiles()?.forEach { child ->
+            val childName = "$entryName/${child.name}"
+            if (child.isDirectory) {
+                addFolderToSevenZ(archive, child, childName)
+            } else {
+                addFileToSevenZ(archive, child, childName)
+            }
         }
     }
 

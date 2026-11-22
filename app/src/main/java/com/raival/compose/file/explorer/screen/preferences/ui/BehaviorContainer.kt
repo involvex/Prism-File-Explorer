@@ -1,7 +1,9 @@
 package com.raival.compose.file.explorer.screen.preferences.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
@@ -68,6 +70,32 @@ fun BehaviorContainer() {
             icon = Icons.Rounded.FlipToBack,
             switchState = prefs.closeTabOnBackPress,
             onSwitchChange = { prefs.closeTabOnBackPress = it }
+        )
+
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            thickness = 3.dp
+        )
+
+        PreferenceItem(
+            label = stringResource(R.string.back_uses_location_history),
+            supportingText = stringResource(R.string.back_uses_location_history_desc),
+            icon = Icons.AutoMirrored.Rounded.Undo,
+            switchState = prefs.backUsesLocationHistory,
+            onSwitchChange = { prefs.backUsesLocationHistory = it }
+        )
+
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            thickness = 3.dp
+        )
+
+        PreferenceItem(
+            label = stringResource(R.string.hide_root_storage),
+            supportingText = stringResource(R.string.hide_root_storage_desc),
+            icon = Icons.Rounded.FolderOff,
+            switchState = prefs.hideRootStorage,
+            onSwitchChange = { prefs.hideRootStorage = it }
         )
 
         HorizontalDivider(

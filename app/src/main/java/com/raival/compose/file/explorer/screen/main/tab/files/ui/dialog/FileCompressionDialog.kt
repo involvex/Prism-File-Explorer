@@ -32,9 +32,11 @@ import com.raival.compose.file.explorer.App.Companion.globalClass
 import com.raival.compose.file.explorer.R
 import com.raival.compose.file.explorer.common.emptyString
 import com.raival.compose.file.explorer.common.isValidAsFileName
+import com.raival.compose.file.explorer.common.ui.SegmentedControl
 import com.raival.compose.file.explorer.common.ui.Space
 import com.raival.compose.file.explorer.screen.main.tab.files.FilesTab
 import com.raival.compose.file.explorer.screen.main.tab.files.holder.LocalFileHolder
+import com.raival.compose.file.explorer.screen.main.tab.files.task.CompressFormat
 import com.raival.compose.file.explorer.screen.main.tab.files.task.CompressTaskParameters
 import java.io.File
 
@@ -49,9 +51,23 @@ fun FileCompressionDialog(
             mutableStateOf(tab.activeFolderContent.map { it.displayName }.toTypedArray())
         }
 
+        var selectedFormat by remember { mutableStateOf(CompressFormat.ZIP) }
         var newNameInput by remember { mutableStateOf("${tab.activeFolder.displayName}.zip") }
         var passwordInput by remember { mutableStateOf("") }
         var error by remember { mutableStateOf("") }
+
+        fun extensionFor(format: CompressFormat) = when (format) {
+            CompressFormat.ZIP -> "zip"
+            CompressFormat.SEVEN_Z -> "7z"
+        }
+
+        fun baseNameWithoutArchiveExt(name: String): String {
+            return when {
+                name.endsWith(".zip", ignoreCase = true) -> name.dropLast(4)
+                name.endsWith(".7z", ignoreCase = true) -> name.dropLast(3)
+                else -> name
+            }
+        }
 
         LaunchedEffect(newNameInput) {
             error = if (newNameInput.isBlank()) {
@@ -95,6 +111,27 @@ fun FileCompressionDialog(
                             color = MaterialTheme.colorScheme.outlineVariant
                         )
                     }
+
+                    Text(
+                        text = stringResource(R.string.archive_format),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SegmentedControl(
+                        modifier = Modifier.fillMaxWidth(),
+                        items = listOf(
+                            stringResource(R.string.archive_format_zip),
+                            stringResource(R.string.archive_format_7z)
+                        ),
+                        defaultSelectedItemIndex = 0,
+                        onItemSelection = { index ->
+                            val format = if (index == 0) CompressFormat.ZIP else CompressFormat.SEVEN_Z
+                            selectedFormat = format
+                            val base = baseNameWithoutArchiveExt(newNameInput)
+                                .ifBlank { tab.activeFolder.displayName }
+                            newNameInput = "$base.${extensionFor(format)}"
+                        }
+                    )
 
                     TextField(
                         modifier = Modifier.fillMaxWidth(),
@@ -148,11 +185,12 @@ fun FileCompressionDialog(
                                     globalClass.taskManager.runTask(
                                         tab.compressTaskHolder!!.id,
                                         CompressTaskParameters(
-                                            File(
+                                            destPath = File(
                                                 (tab.activeFolder as LocalFileHolder).file,
                                                 newNameInput
                                             ).absolutePath,
-                                            passwordInput
+                                            password = passwordInput,
+                                            format = selectedFormat
                                         )
                                     )
                                 } else {

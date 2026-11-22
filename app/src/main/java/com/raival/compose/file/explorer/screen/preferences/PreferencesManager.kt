@@ -133,23 +133,77 @@ class PreferencesManager {
         getPreferencesKey = { booleanPreferencesKey(it) }
     )
 
+    var backUsesLocationHistory by prefMutableState(
+        keyName = "backUsesLocationHistory",
+        defaultValue = false,
+        getPreferencesKey = { booleanPreferencesKey(it) }
+    )
+
+    var hideRootStorage by prefMutableState(
+        keyName = "hideRootStorage",
+        defaultValue = false,
+        getPreferencesKey = { booleanPreferencesKey(it) }
+    )
+
     var startupTabs by prefMutableState(
         keyName = "startupTabs",
         defaultValue = StartupTabs.default().toJson(),
         getPreferencesKey = { stringPreferencesKey(it) }
     )
 
-    var bookmarks by prefMutableState(
-        keyName = "bookmarks",
-        defaultValue = emptySet(),
-        getPreferencesKey = { stringSetPreferencesKey(it) }
+    /**
+     * Ordered bookmarks. Migrates once from the legacy unordered string-set key.
+     */
+    private var bookmarksJson by prefMutableState(
+        keyName = "bookmarksList",
+        defaultValue = emptyString,
+        getPreferencesKey = { stringPreferencesKey(it) }
     )
 
-    var pinnedFiles by prefMutableState(
-        keyName = "pinnedFiles",
-        defaultValue = emptySet(),
-        getPreferencesKey = { stringSetPreferencesKey(it) }
+    var bookmarks: List<String>
+        get() {
+            if (bookmarksJson.isEmpty()) {
+                val legacy = PrefSnapshot.read()[stringSetPreferencesKey("bookmarks")]
+                if (!legacy.isNullOrEmpty()) {
+                    val migrated = legacy.toList()
+                    bookmarksJson = migrated.toJson()
+                    PrefSnapshot.write { it.remove(stringSetPreferencesKey("bookmarks")) }
+                    return migrated
+                }
+                return emptyList()
+            }
+            return fromJson(bookmarksJson) ?: emptyList()
+        }
+        set(value) {
+            bookmarksJson = value.toJson()
+        }
+
+    /**
+     * Ordered pinned files. Migrates once from the legacy unordered string-set key.
+     */
+    private var pinnedFilesJson by prefMutableState(
+        keyName = "pinnedFilesList",
+        defaultValue = emptyString,
+        getPreferencesKey = { stringPreferencesKey(it) }
     )
+
+    var pinnedFiles: List<String>
+        get() {
+            if (pinnedFilesJson.isEmpty()) {
+                val legacy = PrefSnapshot.read()[stringSetPreferencesKey("pinnedFiles")]
+                if (!legacy.isNullOrEmpty()) {
+                    val migrated = legacy.toList()
+                    pinnedFilesJson = migrated.toJson()
+                    PrefSnapshot.write { it.remove(stringSetPreferencesKey("pinnedFiles")) }
+                    return migrated
+                }
+                return emptyList()
+            }
+            return fromJson(pinnedFilesJson) ?: emptyList()
+        }
+        set(value) {
+            pinnedFilesJson = value.toJson()
+        }
 
     var sftpServers by prefMutableState(
         keyName = "sftpServers",

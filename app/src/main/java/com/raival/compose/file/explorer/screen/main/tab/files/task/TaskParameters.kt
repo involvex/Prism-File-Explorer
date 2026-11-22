@@ -12,8 +12,14 @@ class DeleteTaskParameters : TaskParameters
 
 data class CompressTaskParameters(
     val destPath: String,
-    val password: String = ""
+    val password: String = "",
+    val format: CompressFormat = CompressFormat.ZIP
 ) : TaskParameters
+
+enum class CompressFormat {
+    ZIP,
+    SEVEN_Z
+}
 
 data class RenameTaskParameters(
     val newName: String,

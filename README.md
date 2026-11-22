@@ -99,7 +99,7 @@
 | **Obtainium**       | [![Obtainium](https://img.shields.io/badge/Obtainium-Download-blue?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.raival.compose.file.explorer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Finvolvex%2FPrism-File-Explorer%22%2C%22author%22%3A%22involvex%22%2C%22name%22%3A%22File%20Explorer%20Compose%22%7D) |
 | **OpenApk**         | [![OpenApk](https://img.shields.io/badge/OpenApk-Download-purple?style=for-the-badge)](https://www.openapk.net/file-explorer/com.raival.compose.file.explorer/)                                                                                                                                                                                                             |
 
-> **Latest release: [v1.4.1](https://github.com/involvex/Prism-File-Explorer/releases/tag/v1.4.1)** — debug APK (unsigned, side-by-side with Play builds).
+> **Latest release: [v1.5.0](https://github.com/involvex/Prism-File-Explorer/releases/tag/v1.5.0)** — debug APK (unsigned, side-by-side with Play builds).
 
 ### 📋 System Requirements
 
@@ -117,10 +117,10 @@ On top of upstream, this fork adds:
 | 🔓 **Shizuku** | Browse `Android/data`, `data/data`, `Android/obb` without root; shell-backed copy/delete/rename |
 | 🌐 **SFTP** | Saved servers, TOFU known-hosts, encrypted credentials, remote browsing + sharing |
 | 📄 **Documents** | Office/ODF viewing via PDF conversion, export to Markdown/ODF, filled-form save |
-| 🗜️ **Archives** | Extract 7z/tar/gz/bz2/xz, password-protected (AES-256) ZIP create + extract |
+| 🗜️ **Archives** | Extract 7z/tar/gz/bz2/xz; create ZIP or 7z (optional password) |
 | 📊 **Analyzer** | Storage analyzer: per-folder size bars + largest-100-files (folder menu) |
 | 🎨 **Themes** | Hacker (green-on-black) theme, Material You dynamic-color toggle |
-| ⚙️ **Behavior** | Disable-recycle-bin toggle, home-layout prefs, per-folder view memory |
+| ⚙️ **Behavior** | Optional back-to-previous-location, hide Root volume, reorderable pins/bookmarks, disable-recycle-bin, home-layout prefs, per-folder view memory |
 | ✅ **Checksums** | MD5 + SHA-256 in Properties (long-press to copy) |
 | ✏️ **Rename** | Batch rename with patterns, regex find-replace, live preview |
 | 🔨 **Build** | AGP 8.13.2, debug/release side-by-side installs, in-app update checker (this repo) |

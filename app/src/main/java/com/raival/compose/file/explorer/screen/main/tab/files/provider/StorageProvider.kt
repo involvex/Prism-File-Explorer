@@ -58,7 +58,9 @@ object StorageProvider {
             )
         }
 
-        storageDevices.add(getRoot(context))
+        if (!globalClass.preferencesManager.hideRootStorage) {
+            storageDevices.add(getRoot(context))
+        }
 
         return storageDevices
     }
@@ -120,6 +122,27 @@ object StorageProvider {
                 StorageDevice(
                     ShizukuFileHolder("/data/data/"),
                     context.getString(R.string.browse_data_data),
+                    totalSize,
+                    usedSize,
+                    SHIZUKU
+                )
+            )
+        }
+
+        val androidObbDir = File("/sdcard/Android/obb")
+        if (androidObbDir.exists()) {
+            val totalSize = try {
+                val stat = StatFs(androidObbDir.absolutePath)
+                stat.totalBytes
+            } catch (_: Exception) { 0L }
+            val usedSize = try {
+                val stat = StatFs(androidObbDir.absolutePath)
+                stat.totalBytes - stat.availableBytes
+            } catch (_: Exception) { 0L }
+            devices.add(
+                StorageDevice(
+                    ShizukuFileHolder("/sdcard/Android/obb/"),
+                    context.getString(R.string.browse_android_obb),
                     totalSize,
                     usedSize,
                     SHIZUKU
@@ -423,8 +446,9 @@ object StorageProvider {
         return getMediaFiles(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO, sortingPrefs)
     }
 
-    fun getBookmarks() = globalClass.preferencesManager.bookmarks
-        .map { LocalFileHolder(File(it)) } as ArrayList<LocalFileHolder>
+    fun getBookmarks() = ArrayList(
+        globalClass.preferencesManager.bookmarks.map { LocalFileHolder(File(it)) }
+    )
 
     fun getRawRecentFiles(
         recentHours: Int = 24 * 5,

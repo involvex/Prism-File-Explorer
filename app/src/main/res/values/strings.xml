@@ -478,6 +478,14 @@
     <string name="press_back_again">Press again to exit</string>
     <string name="remember_last_session_desc">if enabled, startup tabs will be ignored</string>
     <string name="close_tab_on_back_nav">Back navigation to close tabs</string>
+    <string name="back_uses_location_history">Back returns to the previous location</string>
+    <string name="back_uses_location_history_desc">After jumping from Home, bookmarks, search, or Jump to path, Back returns there instead of the parent folder</string>
+    <string name="hide_root_storage">Hide Root storage</string>
+    <string name="hide_root_storage_desc">Hide the synthetic Root volume from the Home storage list</string>
+    <string name="browse_android_obb">Browse Android/obb</string>
+    <string name="archive_format">Archive format</string>
+    <string name="archive_format_zip">ZIP</string>
+    <string name="archive_format_7z">7z</string>
     <string name="remember_last_session">Remember last session</string>
     <string name="confirm_before_exit">Confirm before exiting the app</string>
     <string name="enable_shizuku_access">Enable Shizuku access</string>

@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +88,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -214,9 +219,18 @@ fun PinnedFilesSection(
             addAll(tab.pinnedFiles)
         }
     }
+    val lazyListState = rememberLazyListState()
+    val reorderableState = rememberReorderableLazyListState(
+        lazyListState = lazyListState,
+        onMove = { from, to ->
+            pinnedFiles.add(to.index, pinnedFiles.removeAt(from.index))
+            globalClass.preferencesManager.pinnedFiles = pinnedFiles.map { it.uniquePath }
+            tab.pinnedFiles.clear()
+            tab.pinnedFiles.addAll(pinnedFiles)
+        }
+    )
 
     if (pinnedFiles.isNotEmpty()) {
-        // Pinned files
         Text(
             modifier = Modifier
                 .fillMaxWidth()
@@ -227,10 +241,13 @@ fun PinnedFilesSection(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
 
-        Column(
+        LazyColumn(
+            state = lazyListState,
+            userScrollEnabled = false,
             modifier = Modifier
                 .animateContentSize()
                 .fillMaxWidth()
+                .height((pinnedFiles.size * 70).dp)
                 .padding(horizontal = 12.dp)
                 .background(
                     shape = RoundedCornerShape(12.dp),
@@ -243,93 +260,106 @@ fun PinnedFilesSection(
                 )
                 .clip(RoundedCornerShape(12.dp))
         ) {
-            pinnedFiles.forEachIndexed { index, it ->
-                var showDeleteOption by remember(it.uid) { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .combinedClickable(
-                                onClick = {
-                                    if (showDeleteOption) {
-                                        showDeleteOption = false
-                                    } else if (it.isFile()) {
-                                        it.open(
-                                            context = context,
-                                            anonymous = false,
-                                            skipSupportedExtensions = !globalClass.preferencesManager.useBuiltInViewer,
-                                            customMimeType = null
-                                        )
-                                    } else {
-                                        mainActivityManager.replaceCurrentTabWith(FilesTab(it))
-                                    }
-                                },
-                                onLongClick = {
-                                    showDeleteOption = !showDeleteOption
-                                }
-                            )
-                            .padding(12.dp)
-                            .padding(end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        var canUseCoil by remember(it.uid) {
-                            mutableStateOf(canUseCoil(it))
-                        }
-                        if (canUseCoil) {
-                            AsyncImage(
-                                modifier = Modifier
-                                    .size(45.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                                model = ImageRequest
-                                    .Builder(globalClass)
-                                    .data(it)
-                                    .build(),
-                                filterQuality = FilterQuality.Low,
-                                contentScale = ContentScale.Fit,
-                                contentDescription = null,
-                                onError = { canUseCoil = false }
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(45.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                FileContentIcon(it)
-                            }
-                        }
-                        Space(size = 8.dp)
-                        Text(text = it.displayName)
-                    }
-                    AnimatedVisibility(visible = showDeleteOption) {
-                        Box(
+            items(pinnedFiles, key = { it.uniquePath }) { item ->
+                ReorderableItem(reorderableState, key = item.uniquePath) { _ ->
+                    var showDeleteOption by remember(item.uid) { mutableStateOf(false) }
+                    Column {
+                        Row(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .width(60.dp)
-                                .background(color = MaterialTheme.colorScheme.errorContainer)
-                                .clickable {
-                                    pinnedFiles.remove(it)
-                                    tab.removePinnedFile(it)
-                                },
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .align(Alignment.Center),
-                                imageVector = Icons.Rounded.Delete,
+                                imageVector = Icons.Rounded.DragHandle,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .draggableHandle()
+                                    .padding(start = 8.dp)
                             )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (showDeleteOption) {
+                                                showDeleteOption = false
+                                            } else if (item.isFile()) {
+                                                item.open(
+                                                    context = context,
+                                                    anonymous = false,
+                                                    skipSupportedExtensions = !globalClass.preferencesManager.useBuiltInViewer,
+                                                    customMimeType = null
+                                                )
+                                            } else {
+                                                mainActivityManager.replaceCurrentTabWith(FilesTab(item))
+                                            }
+                                        },
+                                        onLongClick = {
+                                            showDeleteOption = !showDeleteOption
+                                        }
+                                    )
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                var canUseCoil by remember(item.uid) {
+                                    mutableStateOf(canUseCoil(item))
+                                }
+                                if (canUseCoil) {
+                                    AsyncImage(
+                                        modifier = Modifier
+                                            .size(45.dp)
+                                            .clip(RoundedCornerShape(12.dp)),
+                                        model = ImageRequest
+                                            .Builder(globalClass)
+                                            .data(item)
+                                            .build(),
+                                        filterQuality = FilterQuality.Low,
+                                        contentScale = ContentScale.Fit,
+                                        contentDescription = null,
+                                        onError = { canUseCoil = false }
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(45.dp)
+                                            .clip(RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        FileContentIcon(item)
+                                    }
+                                }
+                                Space(size = 8.dp)
+                                Text(text = item.displayName)
+                            }
+                            AnimatedVisibility(visible = showDeleteOption) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(60.dp)
+                                        .background(color = MaterialTheme.colorScheme.errorContainer)
+                                        .clickable {
+                                            pinnedFiles.remove(item)
+                                            tab.removePinnedFile(item)
+                                        },
+                                ) {
+                                    Icon(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .align(Alignment.Center),
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+                        if (pinnedFiles.lastOrNull()?.uniquePath != item.uniquePath) {
+                            HorizontalDivider(thickness = 0.5.dp)
                         }
                     }
                 }
-                if (index != tab.pinnedFiles.lastIndex) HorizontalDivider(thickness = 0.5.dp)
             }
         }
     }
@@ -521,8 +551,10 @@ private fun StorageSection(
     mainActivityManager: MainActivityManager
 ) {
     val storageList = remember { mutableStateListOf<StorageDevice>() }
+    val hideRoot = globalClass.preferencesManager.hideRootStorage
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hideRoot) {
+        storageList.clear()
         storageList.addAll(StorageProvider.getStorageDevices(globalClass))
     }
 

@@ -251,11 +251,9 @@ fun FileOptionsMenuDialog(
                     stringResource(R.string.remove_from_bookmarks)
                 ) {
                     onDismissRequest()
-                    val toRemove = targetFiles.map { it.uniquePath }
-                    val newBookmarks = globalClass.preferencesManager.bookmarks.filter {
-                        !toRemove.contains(it)
-                    }
-                    globalClass.preferencesManager.bookmarks = newBookmarks.toSet()
+                    val toRemove = targetFiles.map { it.uniquePath }.toSet()
+                    globalClass.preferencesManager.bookmarks =
+                        globalClass.preferencesManager.bookmarks.filter { it !in toRemove }
                     tab.unselectAllFiles()
                     tab.reloadFiles()
                 }
@@ -269,7 +267,9 @@ fun FileOptionsMenuDialog(
                 if (canBookmark) {
                     FileOption(Icons.Rounded.BookmarkAdd, stringResource(R.string.add_to_bookmarks)) {
                         onDismissRequest()
-                        globalClass.preferencesManager.bookmarks += targetFiles.map { it.uniquePath }
+                        val existing = globalClass.preferencesManager.bookmarks
+                        val toAdd = targetFiles.map { it.uniquePath }.filter { it !in existing }
+                        globalClass.preferencesManager.bookmarks = existing + toAdd
                         globalClass.showMsg(R.string.added_to_bookmarks)
                         tab.unselectAllFiles()
                     }
@@ -278,23 +278,25 @@ fun FileOptionsMenuDialog(
                             globalClass.preferencesManager.pinnedFiles
                         )
                     }
-                    if (targetFiles.map { it.uniquePath }.toSet() == pinnedFiles) {
+                    val targetPaths = targetFiles.map { it.uniquePath }
+                    if (targetPaths.toSet() == pinnedFiles.toSet() && targetPaths.isNotEmpty()) {
                         FileOption(
                             Icons.Rounded.PushPin,
                             stringResource(R.string.unpin_from_home_tab)
                         ) {
                             onDismissRequest()
-                            val oldSet = globalClass.preferencesManager.pinnedFiles
-                            globalClass.preferencesManager.pinnedFiles = oldSet - pinnedFiles
+                            val remove = targetPaths.toSet()
+                            globalClass.preferencesManager.pinnedFiles =
+                                globalClass.preferencesManager.pinnedFiles.filter { it !in remove }
                             globalClass.showMsg(R.string.done)
                             tab.unselectAllFiles()
                         }
                     } else {
                         FileOption(Icons.Rounded.PushPin, stringResource(R.string.pin_to_home_tab)) {
                             onDismissRequest()
-                            val oldSet = globalClass.preferencesManager.pinnedFiles
-                            globalClass.preferencesManager.pinnedFiles =
-                                oldSet + targetFiles.map { it.uniquePath }
+                            val existing = globalClass.preferencesManager.pinnedFiles
+                            val toAdd = targetPaths.filter { it !in existing }
+                            globalClass.preferencesManager.pinnedFiles = existing + toAdd
                             globalClass.showMsg(R.string.done)
                             tab.unselectAllFiles()
                         }

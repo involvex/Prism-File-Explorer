@@ -106,11 +106,17 @@ object ArchiveHelper {
 
     private fun extractSevenZ(file: File, destDir: File, password: CharArray?): Boolean {
         return try {
+            val destCanonical = destDir.canonicalPath
             (if (password != null) SevenZFile(file, password) else SevenZFile(file)).use { sevenZ ->
                 var entry = sevenZ.nextEntry
                 val buf = ByteArray(8192)
                 while (entry != null) {
                     val outFile = File(destDir, entry.name)
+                    // Zip-slip guard (same as tar extract)
+                    if (!outFile.canonicalPath.startsWith(destCanonical)) {
+                        entry = sevenZ.nextEntry
+                        continue
+                    }
                     if (entry.isDirectory) {
                         outFile.mkdirs()
                     } else {

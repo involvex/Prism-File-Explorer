@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,8 @@ import com.raival.compose.file.explorer.screen.main.tab.files.holder.LocalFileHo
 import com.raival.compose.file.explorer.screen.main.tab.files.ui.FileItemRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 
 @OptIn(ExperimentalMaterialApi::class, ExperimentalFoundationApi::class)
@@ -61,6 +65,14 @@ fun BookmarksDialog(
         val bookmarks = remember {
             mutableStateListOf<LocalFileHolder>()
         }
+        val lazyListState = rememberLazyListState()
+        val reorderableState = rememberReorderableLazyListState(
+            lazyListState = lazyListState,
+            onMove = { from, to ->
+                bookmarks.add(to.index, bookmarks.removeAt(from.index))
+                globalClass.preferencesManager.bookmarks = bookmarks.map { it.uniquePath }
+            }
+        )
 
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
@@ -71,7 +83,7 @@ fun BookmarksDialog(
 
                 if (bookmarks.size isNot originalList.size) {
                     globalClass.preferencesManager.bookmarks =
-                        bookmarks.map { it.uniquePath }.toSet()
+                        bookmarks.map { it.uniquePath }
                 }
             }
         }
@@ -104,64 +116,80 @@ fun BookmarksDialog(
 
             Space(size = 8.dp)
 
-            AnimatedVisibility(globalClass.preferencesManager.bookmarks.isNotEmpty()) {
-                LazyColumn(Modifier.animateContentSize()) {
-                    itemsIndexed(
-                        items = bookmarks,
-                        key = { index, item -> item.uniquePath }
-                    ) { index, item ->
-                        SwipeBox(
-                            modifier = Modifier.fillMaxWidth(),
-                            swipeDirection = SwipeDirection.EndToStart,
-                            endContentWidth = 60.dp,
-                            endContent = { swipeableState, endSwipeProgress ->
-                                SwipeIcon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = stringResource(R.string.delete),
-                                    tint = Color.White,
-                                    background = Color(0xFFFA1E32),
-                                    weight = 1f,
-                                    iconSize = 20.dp
-                                ) {
-                                    globalClass.preferencesManager.bookmarks -= item.uniquePath
-                                }
-                            }
-                        ) { _, _, _ ->
-                            Modifier
-                                .fillMaxWidth()
-                            Column(
-                                Modifier
-                                    .animateItem()
-                                    .combinedClickable(
-                                        onClick = {
-                                            if (item.isFile()) {
-                                                tab.openFile(context, item)
-                                            } else {
-                                                tab.requestNewTab(FilesTab(item))
+            AnimatedVisibility(bookmarks.isNotEmpty()) {
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier.animateContentSize()
+                ) {
+                    items(bookmarks, key = { it.uniquePath }) { item ->
+                        ReorderableItem(reorderableState, key = item.uniquePath) { _ ->
+                            SwipeBox(
+                                modifier = Modifier.fillMaxWidth(),
+                                swipeDirection = SwipeDirection.EndToStart,
+                                endContentWidth = 60.dp,
+                                endContent = { _, _ ->
+                                    SwipeIcon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.delete),
+                                        tint = Color.White,
+                                        background = Color(0xFFFA1E32),
+                                        weight = 1f,
+                                        iconSize = 20.dp
+                                    ) {
+                                        globalClass.preferencesManager.bookmarks =
+                                            globalClass.preferencesManager.bookmarks.filter {
+                                                it != item.uniquePath
                                             }
-                                            onDismissRequest()
-                                        },
-                                        onLongClick = { }
+                                        bookmarks.remove(item)
+                                    }
+                                }
+                            ) { _, _, _ ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem()
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (item.isFile()) {
+                                                    tab.openFile(context, item)
+                                                } else {
+                                                    tab.requestNewTab(FilesTab(item))
+                                                }
+                                                onDismissRequest()
+                                            },
+                                            onLongClick = { }
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .draggableHandle()
+                                            .padding(start = 8.dp)
                                     )
-                            ) {
-                                Space(size = 4.dp)
-                                FileItemRow(
-                                    item = item,
-                                    fileDetails = item.uniquePath.trimToLastTwoSegments(),
-                                    ignoreSizePreferences = true
-                                )
-                                Space(size = 4.dp)
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 56.dp),
-                                    thickness = 0.5.dp
-                                )
+                                    Column(Modifier.weight(1f)) {
+                                        Space(size = 4.dp)
+                                        FileItemRow(
+                                            item = item,
+                                            fileDetails = item.uniquePath.trimToLastTwoSegments(),
+                                            ignoreSizePreferences = true
+                                        )
+                                        Space(size = 4.dp)
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 56.dp),
+                                            thickness = 0.5.dp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            AnimatedVisibility(globalClass.preferencesManager.bookmarks.isEmpty()) {
+            AnimatedVisibility(bookmarks.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

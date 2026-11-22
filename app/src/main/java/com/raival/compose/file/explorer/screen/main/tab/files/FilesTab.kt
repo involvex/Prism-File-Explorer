@@ -115,6 +115,10 @@ class FilesTab(
     private var foldersCount = 0
     private var filesCount = 0
 
+    /** Folders pushed by jumps (search, jump-to-path); used when backUsesLocationHistory is on. */
+    private val jumpHistory = ArrayDeque<ContentHolder>()
+    private var navigatingFromHistory = false
+
     init {
         // If the tab point to a file, open it immediately without waiting for its parent content to be loaded
         if (source.isFile()) {
@@ -237,7 +241,29 @@ class FilesTab(
     override fun onBackPressed(): Boolean {
         if (unselectAnySelectedFiles()) {
             return true
-        } else if (handleBackGesture) {
+        }
+
+        val useHistory = globalClass.preferencesManager.backUsesLocationHistory
+        if (useHistory && jumpHistory.isNotEmpty()) {
+            val previous = jumpHistory.removeLast()
+            scope.launch {
+                highlightedFiles.apply {
+                    clear()
+                    add(activeFolder.uniquePath)
+                }
+                navigatingFromHistory = true
+                openFolderImpl(previous)
+            }
+            return true
+        }
+
+        // At the tab's entry folder with history mode: leave the tab (e.g. return to Home)
+        // instead of walking up the filesystem parent chain.
+        if (useHistory && activeFolder.uniquePath == homeDir.uniquePath) {
+            return false
+        }
+
+        if (handleBackGesture) {
             scope.launch {
                 // getParent() is null at filesystem roots (e.g. SFTP "/");
                 // handleBackGesture can still be true before the first folder
@@ -248,7 +274,7 @@ class FilesTab(
                         clear()
                         add(activeFolder.uniquePath)
                     }
-                    openFolderImpl(parent)
+                    openFolderImpl(parent, clearJumpHistory = true)
                 }
             }
 
@@ -294,10 +320,19 @@ class FilesTab(
         item: ContentHolder,
         rememberListState: Boolean = true,
         rememberSelectedFiles: Boolean = false,
+        isJump: Boolean = false,
+        clearJumpHistory: Boolean = false,
         postEvent: () -> Unit = {}
     ) {
         scope.launch {
-            openFolderImpl(item, rememberListState, rememberSelectedFiles, postEvent)
+            openFolderImpl(
+                item = item,
+                rememberListState = rememberListState,
+                rememberSelectedFiles = rememberSelectedFiles,
+                isJump = isJump,
+                clearJumpHistory = clearJumpHistory,
+                postEvent = postEvent
+            )
         }
     }
 
@@ -305,6 +340,8 @@ class FilesTab(
         item: ContentHolder,
         rememberListState: Boolean = true,
         rememberSelectedFiles: Boolean = false,
+        isJump: Boolean = false,
+        clearJumpHistory: Boolean = false,
         postEvent: () -> Unit = {}
     ) {
         // Block UI
@@ -317,6 +354,18 @@ class FilesTab(
         if (item is VirtualFileHolder) {
             item.selectedCategory = selectedCategory
         }
+
+        if (!navigatingFromHistory) {
+            if (isJump &&
+                globalClass.preferencesManager.backUsesLocationHistory &&
+                item.uniquePath != activeFolder.uniquePath
+            ) {
+                jumpHistory.addLast(activeFolder)
+            } else if (clearJumpHistory || !isJump) {
+                jumpHistory.clear()
+            }
+        }
+        navigatingFromHistory = false
 
         // Switch to the new folder
         activeFolder = item
@@ -350,7 +399,11 @@ class FilesTab(
 
         // Check if the back gesture can be handled
         handleBackGesture = runBlocking {
-            selectedFiles.isNotEmpty() || (activeFolder.hasParent() && !shouldNavigateToParentTab())
+            val useHistory = globalClass.preferencesManager.backUsesLocationHistory
+            val atHomeDir = activeFolder.uniquePath == homeDir.uniquePath
+            selectedFiles.isNotEmpty() ||
+                jumpHistory.isNotEmpty() ||
+                (activeFolder.hasParent() && !shouldNavigateToParentTab() && !(useHistory && atHomeDir))
         }
 
         // Update the path list
@@ -551,7 +604,7 @@ class FilesTab(
     private fun validateBookmarks() {
         globalClass.preferencesManager.bookmarks = globalClass.preferencesManager.bookmarks.filter {
             File(it).exists()
-        }.toSet()
+        }
     }
 
     private fun validateSearchResult() {
