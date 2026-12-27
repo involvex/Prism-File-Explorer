@@ -2,7 +2,7 @@ package com.raival.compose.file.explorer.screen.viewer.image.ui
 
 import android.content.Intent
 import android.graphics.Bitmap
-import androidx.core.graphics.scale
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterCenterFocus
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.WidthFull
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -61,7 +66,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
 import coil3.Image
 import coil3.request.ImageRequest
@@ -86,19 +94,28 @@ import com.raival.compose.file.explorer.App.Companion.logger
 import com.raival.compose.file.explorer.R
 import com.raival.compose.file.explorer.common.read
 import com.raival.compose.file.explorer.common.showMsg
+import com.raival.compose.file.explorer.screen.main.tab.files.misc.FileMimeType.imageFileType
 import com.raival.compose.file.explorer.screen.viewer.ViewerActivity
+import com.raival.compose.file.explorer.screen.viewer.ViewerFileActions
 import com.raival.compose.file.explorer.screen.viewer.ViewerInstance
+import com.raival.compose.file.explorer.screen.viewer.image.ImageViewerInstance
 import com.raival.compose.file.explorer.screen.viewer.image.misc.ImageInfo
 import com.raival.compose.file.explorer.screen.viewer.image.misc.ImageInfo.Companion.extractImageInfo
+import com.raival.compose.file.explorer.screen.viewer.ui.ViewerActionsMenu
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
+import me.saket.telephoto.zoomable.rememberZoomableImageState
+import me.saket.telephoto.zoomable.rememberZoomableState
 import kotlin.math.max
 import kotlin.math.min
-import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImageViewerScreen(instance: ViewerInstance) {
+fun ImageViewerScreen(instance: ViewerInstance, parentDir: String?) {
+    val imageInstance = instance as ImageViewerInstance
     val defaultColor = MaterialTheme.colorScheme.surface
     var dominantColor by remember { mutableStateOf(defaultColor) }
     var secondaryColor by remember { mutableStateOf(defaultColor) }
@@ -118,14 +135,80 @@ fun ImageViewerScreen(instance: ViewerInstance) {
     var rotationAngle by remember { mutableFloatStateOf(0f) }
     var imageDimensions by remember { mutableStateOf("" to "") }
     var contentScale by remember { mutableStateOf(ContentScale.Fit) }
+    var displayedUri by remember { mutableStateOf(imageInstance.displayedUri) }
+    var siblingUris by remember { mutableStateOf(listOf(imageInstance.displayedUri)) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pagerScrollEnabled by remember { mutableStateOf(true) }
+    var hasPresentedImage by remember { mutableStateOf(false) }
+    val ignorePagerSync = remember { mutableStateOf(true) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val localFile = remember(displayedUri, parentDir) {
+        ViewerFileActions.resolveLocalFile(displayedUri, parentDir)
+    }
 
-    // Load image data
-    LaunchedEffect(instance.uri) {
+    fun showUri(uri: Uri) {
+        displayedUri = uri
+        imageInstance.displayedUri = uri
+        rotationAngle = 0f
+        imageDimensions = "" to ""
+        imageInfo = null
+        isError = false
+    }
+
+    LaunchedEffect(parentDir, instance.uri) {
+        val listed = withContext(Dispatchers.IO) {
+            ViewerFileActions.siblingUris(
+                context = context,
+                parentDir = parentDir,
+                currentUri = displayedUri,
+                extensions = imageFileType.toList()
+            )
+        }
+        siblingUris = listed.ifEmpty { listOf(displayedUri) }
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { siblingUris.size.coerceAtLeast(1) }
+    )
+
+    LaunchedEffect(siblingUris) {
+        if (siblingUris.isEmpty()) return@LaunchedEffect
+        ignorePagerSync.value = true
+        val index = ViewerFileActions.indexOfCurrent(siblingUris, displayedUri, parentDir)
+            .coerceIn(0, siblingUris.lastIndex)
+        if (pagerState.currentPage != index) {
+            pagerState.scrollToPage(index)
+        }
+        ignorePagerSync.value = false
+    }
+
+    LaunchedEffect(pagerState, siblingUris) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (ignorePagerSync.value) return@collect
+                siblingUris.getOrNull(page)?.let { uri ->
+                    if (displayedUri != uri) {
+                        showUri(uri)
+                    }
+                }
+            }
+    }
+
+    LaunchedEffect(displayedUri) {
+        if (!hasPresentedImage) {
+            isLoading = true
+        }
+        isError = false
+        imageDataAvailable = false
         try {
-            // Only keep a flag instead of the entire file ByteArray in Compose state.
-            imageDataAvailable = withContext(Dispatchers.IO) { instance.uri.read().isNotEmpty() }
+            imageDataAvailable = withContext(Dispatchers.IO) {
+                displayedUri.read().isNotEmpty()
+            }
             isLoading = false
+            hasPresentedImage = true
         } catch (e: Exception) {
             logger.logError(e)
             isError = true
@@ -133,13 +216,30 @@ fun ImageViewerScreen(instance: ViewerInstance) {
         }
     }
 
-    // Extract image info when image is loaded
-    LaunchedEffect(imageDataAvailable, imageDimensions.first) {
+    LaunchedEffect(imageDataAvailable, imageDimensions.first, displayedUri) {
         if (imageDataAvailable && imageDimensions.first.isNotEmpty()) {
             imageInfo = withContext(Dispatchers.IO) {
-                extractImageInfo(instance.uri, imageDimensions.first, imageDimensions.second)
+                extractImageInfo(
+                    displayedUri,
+                    imageDimensions.first,
+                    imageDimensions.second
+                )
             }
         }
+    }
+
+    fun advanceAfterDelete() {
+        val remaining = siblingUris.toMutableList()
+        val removeIndex = pagerState.currentPage.coerceIn(0, remaining.lastIndex.coerceAtLeast(0))
+        if (remaining.isNotEmpty()) remaining.removeAt(removeIndex)
+        siblingUris = remaining
+        if (remaining.isEmpty()) {
+            (context as? ViewerActivity)?.finish()
+            return
+        }
+        val nextIndex = removeIndex.coerceAtMost(remaining.lastIndex)
+        showUri(remaining[nextIndex])
+        scope.launch { pagerState.scrollToPage(nextIndex) }
     }
 
     Box(
@@ -155,47 +255,70 @@ fun ImageViewerScreen(instance: ViewerInstance) {
             )
     ) {
         when {
-            isLoading -> LoadingState()
-            isError -> ErrorState(onClose = {
+            isLoading && !hasPresentedImage -> LoadingState()
+            isError && !hasPresentedImage -> ErrorState(onClose = {
                 (context as? ViewerActivity)?.finish()
             })
 
             else -> {
-                // Main image with zoom and rotation
-                var image by remember { mutableStateOf<Image?>(null) }
+                var image by remember(displayedUri) { mutableStateOf<Image?>(null) }
 
-                ZoomableAsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(instance.uri)
-                        .listener(
-                            onSuccess = { _, state ->
-                                image = state.image
-                                image?.let {
-                                    imageDimensions = "${it.width}" to "${it.height}"
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = pagerScrollEnabled && siblingUris.size > 1
+                ) { page ->
+                    val pageUri = siblingUris.getOrElse(page) { displayedUri }
+                    val zoomableState = rememberZoomableState()
+                    val imageState = rememberZoomableImageState(zoomableState)
+                    val zoomFraction = zoomableState.zoomFraction ?: 0f
+                    LaunchedEffect(zoomFraction, page, pagerState.currentPage) {
+                        if (page == pagerState.currentPage) {
+                            pagerScrollEnabled = zoomFraction <= 0.01f
+                        }
+                    }
+
+                    ZoomableAsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(pageUri)
+                            .listener(
+                                onSuccess = { _, state ->
+                                    if (pageUri == displayedUri) {
+                                        image = state.image
+                                        image?.let {
+                                            imageDimensions = "${it.width}" to "${it.height}"
+                                        }
+                                    }
+                                },
+                                onError = { _, error ->
+                                    logger.logError(error.throwable)
+                                    if (pageUri == displayedUri) {
+                                        isError = true
+                                        isLoading = false
+                                    }
                                 }
-                            },
-                            onError = { _, error ->
-                                logger.logError(error.throwable)
-                                isError = true
-                                isLoading = false
+                            ).build(),
+                        contentDescription = null,
+                        contentScale = contentScale,
+                        state = imageState,
+                        onClick = {
+                            showControls = !showControls
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                rotationZ = if (pageUri == displayedUri) {
+                                    rotationAngle
+                                } else {
+                                    0f
+                                }
                             }
-                        ).build(),
-                    contentDescription = null,
-                    contentScale = contentScale,
-                    onClick = {
-                        showControls = !showControls
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { rotationZ = rotationAngle }
-                        .background(imageBackgroundColors[currentImageBackgroundColorIndex])
-                )
+                            .background(imageBackgroundColors[currentImageBackgroundColorIndex])
+                    )
+                }
 
-                // Extract dominant color
                 LaunchedEffect(image) {
                     val currentImage = image ?: return@LaunchedEffect
-                    // Full-size bitmaps plus Palette generation on Main caused jank/OOM
-                    // on large photos. Downsample to <=128px and run off Main.
                     val colors = withContext(Dispatchers.Default) {
                         val full = currentImage.toBitmap().copy(Bitmap.Config.ARGB_8888, false)
                         val scale = min(1f, 128f / max(full.width, full.height))
@@ -216,7 +339,6 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                     secondaryColor = Color(colors.second)
                 }
 
-                // Animated gradient overlay for top bar
                 AnimatedVisibility(
                     visible = showControls,
                     enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)),
@@ -242,7 +364,6 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                     )
                 }
 
-                // Animated gradient overlay for controls
                 AnimatedVisibility(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     visible = showControls,
@@ -269,7 +390,6 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                     )
                 }
 
-                // Top bar
                 AnimatedVisibility(
                     visible = showControls,
                     enter = slideInVertically { -it } + fadeIn(),
@@ -313,6 +433,10 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+                            ViewerActionsMenu(
+                                uri = displayedUri,
+                                parentDir = parentDir
+                            )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = Color.Transparent
@@ -320,7 +444,6 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                     )
                 }
 
-                // Bottom controls
                 AnimatedVisibility(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     visible = showControls,
@@ -338,9 +461,13 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                         onEdit = {
                             val editIntent = Intent(Intent.ACTION_EDIT)
                             val mimeType =
-                                context.contentResolver.getType(instance.uri) ?: "image/*"
-                            editIntent.setDataAndType(instance.uri, mimeType)
-                            editIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                context.contentResolver.getType(displayedUri)
+                                    ?: "image/*"
+                            editIntent.setDataAndType(displayedUri, mimeType)
+                            editIntent.addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            )
                             val chooser = Intent.createChooser(
                                 editIntent,
                                 globalClass.getString(R.string.edit_with)
@@ -354,11 +481,15 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                         onContentScale = {
                             contentScale = it
                         },
+                        onDelete = if (localFile != null) {
+                            { showDeleteConfirm = true }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
 
-                // Info bottom sheet
                 if (showInfo) {
                     imageInfo?.let { info ->
                         ImageInfoBottomSheet(
@@ -366,6 +497,34 @@ fun ImageViewerScreen(instance: ViewerInstance) {
                             onDismiss = { showInfo = false }
                         )
                     }
+                }
+
+                if (showDeleteConfirm && localFile != null) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteConfirm = false },
+                        title = { Text(stringResource(R.string.delete_confirmation)) },
+                        text = { Text(stringResource(R.string.delete_image_confirmation)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteConfirm = false
+                                scope.launch {
+                                    val deleted = withContext(Dispatchers.IO) {
+                                        ViewerFileActions.deleteLocalFile(localFile)
+                                    }
+                                    if (deleted) {
+                                        advanceAfterDelete()
+                                    } else {
+                                        globalClass.showMsg(R.string.failed_to_delete_file)
+                                    }
+                                }
+                            }) { Text(stringResource(R.string.delete)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDeleteConfirm = false }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -446,6 +605,7 @@ private fun BottomControls(
     onRotate: () -> Unit,
     onEdit: () -> Unit,
     onContentScale: (contentScale: ContentScale) -> Unit,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val contentScales = arrayListOf<ContentScale>().apply {
@@ -465,14 +625,12 @@ private fun BottomControls(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Invert background colors
         ActionButton(
             icon = Icons.Default.InvertColors,
             onClick = onInvertBackgroundColors,
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
 
-        // Fit to screen
         ActionButton(
             icon = when (selectedContentScale) {
                 ContentScale.Fit -> Icons.Default.FitScreen
@@ -493,19 +651,25 @@ private fun BottomControls(
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
 
-        // Rotate
         ActionButton(
             icon = Icons.AutoMirrored.Filled.RotateRight,
             onClick = onRotate,
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
 
-        // Edit
         ActionButton(
             icon = Icons.Default.Edit,
             onClick = onEdit,
             backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
         )
+
+        if (onDelete != null) {
+            ActionButton(
+                icon = Icons.Default.Delete,
+                onClick = onDelete,
+                backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+            )
+        }
     }
 }
 

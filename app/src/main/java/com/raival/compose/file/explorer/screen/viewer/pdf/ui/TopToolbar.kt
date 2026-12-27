@@ -38,8 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.raival.compose.file.explorer.R
 
 @Composable
 fun TopToolbar(
@@ -53,7 +55,10 @@ fun TopToolbar(
     onSaveClick: () -> Unit,
     onExportMarkdown: () -> Unit,
     onExportOdf: () -> Unit,
-    onSaveFilledToFolder: (() -> Unit)? = null
+    onSaveFilledToFolder: (() -> Unit)? = null,
+    onShare: () -> Unit = {},
+    onOpenWith: () -> Unit = {},
+    onSaveTo: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -151,6 +156,27 @@ fun TopToolbar(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false }
                 ) {
+                    DropdownMenuItem(
+                        onClick = {
+                            showMoreMenu = false
+                            onShare()
+                        },
+                        text = { Text(stringResource(R.string.share)) }
+                    )
+                    DropdownMenuItem(
+                        onClick = {
+                            showMoreMenu = false
+                            onOpenWith()
+                        },
+                        text = { Text(stringResource(R.string.open_with)) }
+                    )
+                    DropdownMenuItem(
+                        onClick = {
+                            showMoreMenu = false
+                            onSaveTo()
+                        },
+                        text = { Text(stringResource(R.string.save_to)) }
+                    )
                     DropdownMenuItem(
                         onClick = {
                             showMoreMenu = false

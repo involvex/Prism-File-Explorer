@@ -2,7 +2,7 @@
 
 > **Project**: A modern, feature-rich Android file manager built entirely with Kotlin and Jetpack Compose.
 > **Package**: `com.raival.compose.file.explorer`
-> **Current Version**: 1.5.0 (13)
+> **Current Version**: 1.6.0 (14)
 
 ---
 

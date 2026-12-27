@@ -3,6 +3,7 @@
 package com.raival.compose.file.explorer.screen.viewer.audio.ui
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -87,6 +88,7 @@ import com.raival.compose.file.explorer.R
 import com.raival.compose.file.explorer.common.toFormattedTime
 import com.raival.compose.file.explorer.common.ui.Space
 import com.raival.compose.file.explorer.screen.viewer.audio.AudioPlayerInstance
+import com.raival.compose.file.explorer.screen.viewer.ui.ViewerActionsMenu
 import com.raival.compose.file.explorer.screen.viewer.audio.model.AudioMetadata
 import com.raival.compose.file.explorer.screen.viewer.audio.model.AudioPlayerColorScheme
 import kotlin.math.abs
@@ -94,8 +96,10 @@ import kotlin.math.abs
 @Composable
 fun MusicPlayerScreen(
     audioPlayerInstance: AudioPlayerInstance,
+    parentDir: String?,
     onClosed: () -> Unit
 ) {
+    val currentUri by audioPlayerInstance.currentUri.collectAsState()
     val context = LocalContext.current
     val playerState by audioPlayerInstance.playerState.collectAsState()
     val metadata by audioPlayerInstance.metadata.collectAsState()
@@ -146,6 +150,8 @@ fun MusicPlayerScreen(
 
                 // Top controls
                 TopControls(
+                    currentUri = currentUri,
+                    parentDir = parentDir,
                     onEqualizerClick = { audioPlayerInstance.toggleEqualizer() },
                     onVolumeClick = { audioPlayerInstance.toggleVolume() },
                     onCloseClick = onClosed,
@@ -231,6 +237,8 @@ fun MusicPlayerScreen(
 
 @Composable
 fun TopControls(
+    currentUri: Uri,
+    parentDir: String?,
     onEqualizerClick: () -> Unit,
     onVolumeClick: () -> Unit,
     onCloseClick: () -> Unit,
@@ -267,6 +275,12 @@ fun TopControls(
                     tint = audioPlayerColorScheme.tintColor
                 )
             }
+
+            ViewerActionsMenu(
+                uri = currentUri,
+                parentDir = parentDir,
+                tint = audioPlayerColorScheme.tintColor
+            )
         }
     }
 }

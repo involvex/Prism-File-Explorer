@@ -54,11 +54,13 @@ class VideoPlayerInstance(
                 setMediaItem(mediaItem)
                 prepare()
 
-                volume = 0f
+                val muted = VideoMuteSession.isMuted
+                volume = if (muted) 0f else 1f
 
                 _playerState.update { currentState ->
                     currentState.copy(
-                    title = uri.name ?: globalClass.getString(R.string.unknown)
+                    title = uri.name ?: globalClass.getString(R.string.unknown),
+                    isMuted = muted
                     )
                 }
 
@@ -131,8 +133,20 @@ class VideoPlayerInstance(
             val currentVolume = player.volume
             val newVolume = if (currentVolume > 0f) 0f else 1f
             player.volume = newVolume
-            _playerState.update { it.copy(isMuted = newVolume == 0f) }
+            val muted = newVolume == 0f
+            VideoMuteSession.isMuted = muted
+            _playerState.update { it.copy(isMuted = muted) }
         }
+    }
+
+    fun unmute() {
+        exoPlayer?.let { player ->
+            if (player.volume == 0f) {
+                player.volume = 1f
+            }
+        }
+        VideoMuteSession.isMuted = false
+        _playerState.update { it.copy(isMuted = false) }
     }
 
     fun toggleControls() {

@@ -1,5 +1,7 @@
 package com.raival.compose.file.explorer.screen.viewer.text.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
@@ -8,22 +10,31 @@ import androidx.compose.material.icons.automirrored.rounded.WrapText
 import androidx.compose.material.icons.rounded.AirlineStops
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RemoveRedEye
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.TextRotationNone
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.raival.compose.file.explorer.App.Companion.globalClass
 import com.raival.compose.file.explorer.R
+import com.raival.compose.file.explorer.screen.viewer.ViewerFileActions
 import com.raival.compose.file.explorer.screen.viewer.text.TextViewerInstance
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.Magnifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.saket.cascade.CascadeDropdownMenu
 
 @Composable
@@ -31,15 +42,62 @@ fun OptionsMenu(
     textViewerInstance: TextViewerInstance,
     expanded: Boolean,
     codeEditor: CodeEditor,
+    parentDir: String?,
     onDismissRequest: () -> Unit
 ) {
     val preferences = globalClass.preferencesManager
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { destination ->
+        if (destination != null) {
+            scope.launch {
+                val success = withContext(Dispatchers.IO) {
+                    ViewerFileActions.copyToUri(
+                        context,
+                        textViewerInstance.uri,
+                        destination,
+                        parentDir
+                    )
+                }
+                globalClass.showMsg(
+                    if (success) R.string.saved_successfully else R.string.failed_to_save
+                )
+            }
+        }
+    }
 
     CascadeDropdownMenu(
         expanded = expanded,
         onDismissRequest = { onDismissRequest() },
         fixedWidth = 250.dp
     ) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(text = stringResource(id = R.string.share)) },
+            onClick = {
+                ViewerFileActions.share(context, textViewerInstance.uri, parentDir)
+                onDismissRequest()
+            },
+            leadingIcon = { Icon(Icons.Rounded.Share, null) }
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(text = stringResource(id = R.string.open_with)) },
+            onClick = {
+                ViewerFileActions.openWith(context, textViewerInstance.uri, parentDir)
+                onDismissRequest()
+            },
+            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) }
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(text = stringResource(id = R.string.save_to)) },
+            onClick = {
+                saveLauncher.launch(ViewerFileActions.displayName(textViewerInstance.uri))
+                onDismissRequest()
+            },
+            leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }
+        )
+
         androidx.compose.material3.DropdownMenuItem(
             text = { Text(text = stringResource(id = R.string.search)) },
             onClick = {

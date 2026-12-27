@@ -117,6 +117,7 @@ On top of upstream, this fork adds:
 | 🔓 **Shizuku** | Browse `Android/data`, `data/data`, `Android/obb` without root; shell-backed copy/delete/rename |
 | 🌐 **SFTP** | Saved servers, TOFU known-hosts, encrypted credentials, remote browsing + sharing |
 | 📄 **Documents** | Office/ODF viewing via PDF conversion, export to Markdown/ODF, filled-form save |
+| 🖼️ **Viewers** | Share / Open with / Save to from built-in viewers; image swipe + delete; audio folder queue; video unmute on volume-up |
 | 🗜️ **Archives** | Extract 7z/tar/gz/bz2/xz; create ZIP or 7z (optional password) |
 | 📊 **Analyzer** | Storage analyzer: per-folder size bars + largest-100-files (folder menu) |
 | 🎨 **Themes** | Hacker (green-on-black) theme, Material You dynamic-color toggle |

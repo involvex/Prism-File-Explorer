@@ -1,5 +1,6 @@
 package com.raival.compose.file.explorer.screen.viewer.pdf.ui
 
+import android.net.Uri
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.raival.compose.file.explorer.App.Companion.globalClass
 import com.raival.compose.file.explorer.R
 import com.raival.compose.file.explorer.common.isNot
+import com.raival.compose.file.explorer.screen.viewer.ViewerFileActions
 import com.raival.compose.file.explorer.screen.viewer.pdf.PdfViewerInstance
 import com.raival.compose.file.explorer.screen.viewer.pdf.misc.PdfFormField
 import com.raival.compose.file.explorer.screen.viewer.pdf.misc.PdfPageHolder
@@ -56,6 +58,7 @@ import java.io.File
 fun PdfViewerContent(
     instance: PdfViewerInstance,
     parentDir: String? = null,
+    sourceUri: Uri = instance.uri,
     onBackPress: () -> Unit
 ) {
     BoxWithConstraints(
@@ -104,6 +107,22 @@ fun PdfViewerContent(
                 }
             } else {
                 isExporting = false
+            }
+        }
+        val fileSaveLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("*/*")
+        ) { uri: Uri? ->
+            if (uri != null) {
+                coroutineScope.launch {
+                    val success = withContext(IO) {
+                        ViewerFileActions.copyToUri(context, sourceUri, uri, parentDir)
+                    }
+                    Toast.makeText(
+                        context,
+                        globalClass.getString(if (success) R.string.saved_successfully else R.string.failed_to_save),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
         val odfSaveLauncher = rememberLauncherForActivityResult(
@@ -294,6 +313,15 @@ fun PdfViewerContent(
                             isExporting = true
                             odfSaveLauncher.launch("document.odt")
                         }
+                    },
+                    onShare = {
+                        ViewerFileActions.share(context, sourceUri, parentDir)
+                    },
+                    onOpenWith = {
+                        ViewerFileActions.openWith(context, sourceUri, parentDir)
+                    },
+                    onSaveTo = {
+                        fileSaveLauncher.launch(ViewerFileActions.displayName(sourceUri))
                     },
                     onSaveFilledToFolder = if (parentDir != null && instance.hasUnsavedFormChanges) {
                         {

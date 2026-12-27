@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.raival.compose.file.explorer.common.toFormattedTime
+import com.raival.compose.file.explorer.screen.viewer.ui.ViewerActionsMenu
 import com.raival.compose.file.explorer.screen.viewer.video.VideoPlayerInstance
 import com.raival.compose.file.explorer.screen.viewer.video.model.VideoPlayerState
 import net.engawapg.lib.zoomable.rememberZoomState
@@ -66,6 +67,7 @@ import kotlin.math.abs
 fun VideoPlayerScreen(
     videoUri: Uri,
     videoPlayerInstance: VideoPlayerInstance,
+    parentDir: String?,
     onBackPressed: () -> Unit
 ) {
     val context = LocalContext.current
@@ -112,6 +114,8 @@ fun VideoPlayerScreen(
             ) {
                 VideoControls(
                     state = playerState,
+                    videoUri = videoUri,
+                    parentDir = parentDir,
                     onPlayPause = { videoPlayerInstance.playPause() },
                     onSeekForward = {
                         val newPos =
@@ -149,6 +153,8 @@ fun VideoPlayerScreen(
 @Composable
 fun VideoControls(
     state: VideoPlayerState,
+    videoUri: Uri,
+    parentDir: String?,
     onToggleMute: () -> Unit,
     onPlayPause: () -> Unit,
     onSeekForward: () -> Unit,
@@ -176,6 +182,8 @@ fun VideoControls(
         // Top bar with title and back button
         TopBar(
             playerState = state,
+            videoUri = videoUri,
+            parentDir = parentDir,
             onBackPressed = onBackPressed,
             onToggleMute = onToggleMute,
             modifier = Modifier.align(Alignment.TopStart)
@@ -203,6 +211,8 @@ fun VideoControls(
 @Composable
 fun TopBar(
     playerState: VideoPlayerState,
+    videoUri: Uri,
+    parentDir: String?,
     onBackPressed: () -> Unit,
     onToggleMute: () -> Unit,
     modifier: Modifier,
@@ -245,6 +255,11 @@ fun TopBar(
                 tint = colorScheme.onSurface
             )
         }
+
+        ViewerActionsMenu(
+            uri = videoUri,
+            parentDir = parentDir
+        )
     }
 }
 

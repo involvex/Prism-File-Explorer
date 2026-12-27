@@ -17,7 +17,7 @@ class ImageViewerActivity : ViewerActivity() {
         setContent {
             FileExplorerTheme {
                 SafeSurface(enableStatusBarsPadding = false) {
-                    ImageViewerScreen(instance)
+                    ImageViewerScreen(instance, parentDir)
                 }
             }
         }
