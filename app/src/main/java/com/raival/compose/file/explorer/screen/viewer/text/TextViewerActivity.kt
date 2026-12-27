@@ -176,7 +176,7 @@ class TextViewerActivity : ViewerActivity() {
                             }
                         }
 
-                        ToolbarView(textViewerInstance, codeEditor, onBackPressedDispatcher)
+                        ToolbarView(textViewerInstance, codeEditor, parentDir, onBackPressedDispatcher)
                         HorizontalDivider()
                         InfoBar(textViewerInstance.activitySubtitle)
                         AndroidView(

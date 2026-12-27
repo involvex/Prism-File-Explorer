@@ -187,6 +187,7 @@ class DocumentViewerActivity : ViewerActivity() {
                     PdfViewerContent(
                         instance = instance,
                         parentDir = parentDir,
+                        sourceUri = intent.data ?: instance.uri,
                         onBackPress = { onBackPressedDispatcher.onBackPressed() }
                     )
                 }

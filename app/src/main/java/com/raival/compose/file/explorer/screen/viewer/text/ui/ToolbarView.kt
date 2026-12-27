@@ -37,6 +37,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 fun ToolbarView(
     textViewerInstance: TextViewerInstance,
     codeEditor: CodeEditor,
+    parentDir: String?,
     onBackPressedDispatcher: OnBackPressedDispatcher
 ) {
     var showOptionsMenu by remember { mutableStateOf(false) }
@@ -105,7 +106,8 @@ fun ToolbarView(
             OptionsMenu(
                 textViewerInstance = textViewerInstance,
                 expanded = showOptionsMenu,
-                codeEditor = codeEditor
+                codeEditor = codeEditor,
+                parentDir = parentDir
             ) {
                 showOptionsMenu = false
             }

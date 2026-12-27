@@ -14,6 +14,7 @@ import com.raival.compose.file.explorer.App.Companion.globalClass
 import com.raival.compose.file.explorer.App.Companion.logger
 import com.raival.compose.file.explorer.R
 import com.raival.compose.file.explorer.common.isNot
+import com.raival.compose.file.explorer.screen.viewer.ViewerFileActions
 import com.raival.compose.file.explorer.screen.viewer.ViewerInstance
 import com.raival.compose.file.explorer.screen.viewer.audio.model.AudioMetadata
 import com.raival.compose.file.explorer.screen.viewer.audio.model.AudioPlayerColorScheme
@@ -25,11 +26,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -52,8 +53,15 @@ class AudioPlayerInstance(
     private val _colorScheme = MutableStateFlow(AudioPlayerColorScheme())
     val audioPlayerColorScheme: StateFlow<AudioPlayerColorScheme> = _colorScheme.asStateFlow()
 
+    private val _currentUri = MutableStateFlow(uri)
+    val currentUri: StateFlow<Uri> = _currentUri.asStateFlow()
+
+    var playlist: List<Uri> = listOf(uri)
+    var parentDir: String? = null
+
     private var exoPlayer: ExoPlayer? = null
     private var positionTrackingJob: Job? = null
+    private var appContext: Context? = null
     private val instanceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @OptIn(UnstableApi::class)
@@ -61,13 +69,17 @@ class AudioPlayerInstance(
         // Recomposition on rotation re-executes the caller; never build a second
         // player while one is already owned by this instance.
         if (exoPlayer != null) return
+        appContext = context.applicationContext
+        val items = playlist.ifEmpty { listOf(uri) }
+        val startIndex = ViewerFileActions
+            .indexOfCurrent(items, uri, parentDir)
+            .coerceIn(0, (items.size - 1).coerceAtLeast(0))
         withContext(Dispatchers.Main) {
             exoPlayer = ExoPlayer.Builder(context).build().apply {
-                val mediaItem = MediaItem.Builder()
-                    .setUri(uri)
-                    .build()
-
-                setMediaItem(mediaItem)
+                val mediaItems = items.map { itemUri ->
+                    MediaItem.Builder().setUri(itemUri).build()
+                }
+                setMediaItems(mediaItems, startIndex, 0L)
                 prepare()
 
                 addListener(object : Player.Listener {
@@ -92,11 +104,20 @@ class AudioPlayerInstance(
                             }
                         }
                     }
+
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val nextUri = mediaItem?.localConfiguration?.uri ?: return
+                        _currentUri.value = nextUri
+                        instanceScope.launch {
+                            extractMetadata(context, nextUri)
+                        }
+                    }
                 })
             }
         }
 
-        extractMetadata(context, uri)
+        extractMetadata(context, items.getOrElse(startIndex) { uri })
+        _currentUri.value = items.getOrElse(startIndex) { uri }
         startPositionTracking()
     }
 
@@ -120,7 +141,6 @@ class AudioPlayerInstance(
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 val duration = durationStr?.toLongOrNull() ?: 0L
 
-                // Extract album art
                 val albumArtData = retriever.embeddedPicture
                 val albumArt = albumArtData?.let { data ->
                     BitmapFactory.decodeByteArray(data, 0, data.size)
@@ -136,7 +156,6 @@ class AudioPlayerInstance(
 
                 _metadata.value = metadata
 
-                // Extract colors from album art if available
                 albumArt?.let { bitmap ->
                     val colorScheme = extractColorsFromBitmap(bitmap, _colorScheme.value)
                     _colorScheme.value = colorScheme
@@ -145,7 +164,6 @@ class AudioPlayerInstance(
                 retriever.release()
             } catch (e: Exception) {
                 logger.logError(e)
-                // Fallback metadata
                 _metadata.value = AudioMetadata(
                     title = uri.lastPathSegment ?: globalClass.getString(R.string.unknown_title)
                 )
@@ -185,11 +203,21 @@ class AudioPlayerInstance(
     }
 
     fun skipNext() {
-        exoPlayer?.seekToNext()
+        exoPlayer?.let { player ->
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+            }
+        }
     }
 
     fun skipPrevious() {
-        exoPlayer?.seekToPrevious()
+        exoPlayer?.let { player ->
+            if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+                player.seekTo(0)
+            } else {
+                player.seekToPreviousMediaItem()
+            }
+        }
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -224,5 +252,6 @@ class AudioPlayerInstance(
         positionTrackingJob = null
         exoPlayer?.release()
         exoPlayer = null
+        appContext = null
     }
 }
